@@ -166,18 +166,46 @@ set -e
 
 if [ "$STATUS" -eq 0 ] && [ -s "$OUT/SUMMARY.md" ]; then
   # Mark the first matching open line done, and note the output folder.
-  awk -v target="$BEST_LINE" -v out="$OUT_REL/" '
+  # Update the target of a symlinked backlog rather than replacing the link.
+  BACKLOG_DEST="$BACKLOG"
+  while [ -L "$BACKLOG_DEST" ]; do
+    link="$(readlink "$BACKLOG_DEST")"
+    case "$link" in
+      /*) BACKLOG_DEST="$link" ;;
+      *) BACKLOG_DEST="$(dirname "$BACKLOG_DEST")/$link" ;;
+    esac
+  done
+  tmp="$(mktemp "$(dirname "$BACKLOG_DEST")/.night-shift.XXXXXX")"
+  trap 'rm -f "$tmp"' EXIT
+  # Copying first preserves the original permissions (the backlog may be private).
+  cp -p "$BACKLOG_DEST" "$tmp"
+  update_status=0
+  # ENVIRON, unlike awk -v, passes backslashes through without interpreting them.
+  NIGHT_SHIFT_TARGET="$BEST_LINE" awk -v out="$OUT_REL/" '
+    BEGIN { target = ENVIRON["NIGHT_SHIFT_TARGET"] }
     !done && $0 == target {
+      ending = ($0 ~ /\r$/) ? "\r" : ""
       sub(/-[[:space:]]\[[[:space:]]\]/, "- [x]")
       print
-      print "  - Completed by Night Shift: " out
+      print "  - Completed by Night Shift: " out ending
       done = 1
       next
     }
     { print }
-  ' "$BACKLOG" > "$BACKLOG.night-shift.tmp" && mv "$BACKLOG.night-shift.tmp" "$BACKLOG"
-  log "done"
-  echo "Done. Marked complete in $(basename "$BACKLOG"). See $OUT_REL/SUMMARY.md"
+    END { if (!done) exit 3 }
+  ' "$BACKLOG_DEST" > "$tmp" || update_status=$?
+  if [ "$update_status" -eq 0 ]; then
+    mv "$tmp" "$BACKLOG_DEST"
+    trap - EXIT
+    log "done"
+    echo "Done. Marked complete in $(basename "$BACKLOG"). See $OUT_REL/SUMMARY.md"
+  else
+    rm -f "$tmp"
+    trap - EXIT
+    log "done-unmarked"
+    echo "The deliverable was written to $OUT_REL/SUMMARY.md, but the backlog was not updated. If the item changed during the run, mark it done manually." >&2
+    exit 1
+  fi
 elif [ "$STATUS" -eq 124 ] || [ "$STATUS" -eq 137 ]; then
   log "timeout"
   echo "Run hit the ${TIMEOUT} time limit. Item left open. See $OUT_REL/run.log" >&2

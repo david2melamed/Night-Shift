@@ -87,5 +87,61 @@ class NightShiftTest(unittest.TestCase):
         self.assertTrue(self.backlog().startswith("- [x] [P1] [small] First task"))
 
 
+    def test_backslash_titles_are_marked_exactly(self):
+        title = r"Check paths C:\new\tmp and C:\temp"
+        original = (
+            "- [x] [P1] [small] Previous\n"
+            f"- [ ] [P1] [small] {title}\n"
+            f"- [ ] [P1] [small] {title}\n"
+        )
+        self.write_backlog(original)
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = self.backlog().splitlines()
+        self.assertEqual(lines[1], f"- [x] [P1] [small] {title}")
+        self.assertIn("Completed by Night Shift", lines[2])
+        self.assertEqual(lines[3], f"- [ ] [P1] [small] {title}")
+
+    def test_crlf_backlog_keeps_line_endings(self):
+        self.write_backlog("- [ ] [P1] [small] Windows task\r\n  - Goal: x\r\n")
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = (self.root / "BACKLOG.md").read_bytes()
+        self.assertTrue(data.startswith(b"- [x] [P1] [small] Windows task\r\n"))
+        self.assertEqual(data.count(b"\n"), data.count(b"\r\n"))
+
+    def test_private_backlog_permissions_are_preserved(self):
+        backlog = self.root / "BACKLOG.md"
+        backlog.chmod(0o600)
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(backlog.stat().st_mode & 0o777, 0o600)
+
+    def test_symlinked_backlog_remains_a_symlink(self):
+        backlog = self.root / "BACKLOG.md"
+        actual = self.root / "actual.md"
+        backlog.rename(actual)
+        backlog.symlink_to(actual.name)
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(backlog.is_symlink())
+        self.assertTrue(actual.read_text().startswith("- [x]"))
+
+    def test_edited_backlog_is_not_reported_as_completed(self):
+        fake = self.root / "bin" / "claude"
+        changed = self.root / "BACKLOG.md"
+        fake.write_text(
+            "#!/usr/bin/env bash\n"
+            'if [ "$1" = "--help" ]; then exit 0; fi\n'
+            f'printf "%s\\n" "- [ ] [P1] [small] Edited task" > "{changed}"\n'
+            "echo summary > SUMMARY.md\n"
+        )
+        result = self.run_script()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertNotIn("Done. Marked complete", result.stdout)
+        self.assertEqual(self.backlog(), "- [ ] [P1] [small] Edited task\n")
+        self.assertIn("done-unmarked", (self.root / "outputs" / "history.log").read_text())
+        self.assertEqual(list(self.root.glob(".night-shift.*")), [])
+
 if __name__ == "__main__":
     unittest.main()
