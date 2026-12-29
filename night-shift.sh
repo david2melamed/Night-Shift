@@ -51,7 +51,19 @@ done
 # --- Safety gate: included usage ------------------------------------------------
 USAGE_NOTE=""
 if [ -z "$USAGE_PCT" ] && [ -n "${NIGHT_SHIFT_USAGE_CMD:-}" ]; then
-  USAGE_PCT="$(bash -c "$NIGHT_SHIFT_USAGE_CMD" 2>/dev/null | tr -dc '0-9.' || true)"
+  # A configured usage check must never be skipped silently: if it fails or
+  # returns something other than a percentage, stop before running any task.
+  usage_raw=""
+  usage_status=0
+  usage_raw="$(bash -c "$NIGHT_SHIFT_USAGE_CMD")" || usage_status=$?
+  [ "$usage_status" -eq 0 ] || die "NIGHT_SHIFT_USAGE_CMD failed (exit $usage_status); not running"
+  # Trim surrounding whitespace and accept an optional trailing percent sign.
+  usage_raw="${usage_raw#"${usage_raw%%[![:space:]]*}"}"
+  usage_raw="${usage_raw%"${usage_raw##*[![:space:]]}"}"
+  usage_raw="${usage_raw%%%}"
+  usage_raw="${usage_raw%"${usage_raw##*[![:space:]]}"}"
+  [[ "$usage_raw" =~ ^[0-9]+(\.[0-9]+)?$ ]] || die "NIGHT_SHIFT_USAGE_CMD did not print a usage percentage; not running"
+  USAGE_PCT="$usage_raw"
 fi
 if [ -n "$USAGE_PCT" ]; then
   [[ "$USAGE_PCT" =~ ^[0-9]+(\.[0-9]+)?$ ]] || die "usage percentage is not a number: $USAGE_PCT"

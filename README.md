@@ -109,7 +109,7 @@ Options and environment variables:
 | `--max-turns N` | `40` | Turn budget. Passed to `claude --max-turns` when your CLI supports it; always stated in the prompt. |
 | `--model NAME` | CLI default | Model passed to `claude --model`. |
 | `--usage-pct N` | unset | Current included weekly usage, in percent. At or above the cap, the run is skipped. |
-| `NIGHT_SHIFT_USAGE_CMD` | unset | Command that prints current included usage as a percentage; used when `--usage-pct` is not given. |
+| `NIGHT_SHIFT_USAGE_CMD` | unset | Command that prints only the current included usage as a percentage, such as `42`, `42.5`, or `42%`; used when `--usage-pct` is not given. If the command fails or prints anything else, Night Shift stops without running a task. |
 | `NIGHT_SHIFT_CAP` | `85` | Safety ceiling, in percent of included usage. |
 
 Claude Code does not expose subscription usage to scripts, so the usage check runs only when you supply `--usage-pct` or `NIGHT_SHIFT_USAGE_CMD`. Without either, the script says so and relies on the time and turn budgets. Either way, the run uses only your existing login and never enables extra usage.
