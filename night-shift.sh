@@ -45,6 +45,12 @@ while [ $# -gt 0 ]; do
 done
 
 [ -f "$BACKLOG" ] || die "backlog not found: $BACKLOG (copy BACKLOG.example.md to BACKLOG.md)"
+# Claude runs from the output folder, so a relative path in its prompt would not
+# resolve there. Anchor it to the directory the user started from.
+case "$BACKLOG" in
+  /*) ;;
+  *) BACKLOG="$PWD/$BACKLOG" ;;
+esac
 [[ "$MAX_TURNS" =~ ^[0-9]+$ ]] || die "--max-turns must be a whole number"
 [[ "$CAP" =~ ^[0-9]+$ ]] || die "NIGHT_SHIFT_CAP must be a whole number"
 

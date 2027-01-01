@@ -127,6 +127,28 @@ class NightShiftTest(unittest.TestCase):
         self.assertTrue(backlog.is_symlink())
         self.assertTrue(actual.read_text().startswith("- [x]"))
 
+    def test_relative_backlog_is_readable_from_the_output_folder(self):
+        # Claude runs inside the output folder, so the prompt needs an absolute path.
+        fake = self.root / "bin" / "claude"
+        fake.write_text(
+            "#!/usr/bin/env bash\n"
+            'if [ "$1" = "--help" ]; then exit 0; fi\n'
+            'path="$(printf "%s\\n" "$2" | sed -n "s/^Read the item\'s notes (.*) in \\(.*\\)\\.$/\\1/p")"\n'
+            'cat -- "$path" > SUMMARY.md\n'
+        )
+        content = "- [ ] [P1] [small] Relative task\n  - Goal: x\n"
+        (self.root / "my lists").mkdir()
+        for name in ["work.md", "./work.md", "my lists/work.md", "-work.md"]:
+            with self.subTest(name=name):
+                backlog = self.root / name
+                backlog.write_text(content)
+                result = self.run_script("--backlog", name)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertTrue(backlog.read_text().startswith("- [x]"))
+                summaries = (self.root / "outputs").glob("*/SUMMARY.md")
+                self.assertEqual({p.read_text() for p in summaries}, {content})
+                shutil.rmtree(self.root / "outputs")
+
     def test_edited_backlog_is_not_reported_as_completed(self):
         fake = self.root / "bin" / "claude"
         changed = self.root / "BACKLOG.md"
