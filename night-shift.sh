@@ -88,6 +88,21 @@ case "$TIMEOUT_VALID" in
 esac
 [[ "$CAP" =~ ^[0-9]+$ ]] || die "NIGHT_SHIFT_CAP must be a whole number"
 
+# --- Prevent overlapping runs ---------------------------------------------------
+# Two simultaneous runs would otherwise select and execute the same backlog item.
+# Lock the script's directory itself so no additional lock file is needed.
+# The operating system releases this lock even if the process is killed.
+if [ "$DRY_RUN" -eq 0 ] && command -v flock >/dev/null 2>&1; then
+  exec 9< "$ROOT"
+  lock_status=0
+  flock -n -E 75 9 || lock_status=$?
+  case "$lock_status" in
+    0) ;;
+    75) die "another Night Shift run is already active; not running" ;;
+    *) die "could not acquire the run lock (exit $lock_status); not running" ;;
+  esac
+fi
+
 # --- Safety gate: included usage ------------------------------------------------
 USAGE_NOTE=""
 if [ -z "$USAGE_PCT" ] && [ -n "${NIGHT_SHIFT_USAGE_CMD:-}" ]; then

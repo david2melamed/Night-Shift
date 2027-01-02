@@ -48,6 +48,7 @@ It is deliberately small. One run per cycle. No polling. No spending beyond what
 | Single pre-reset run | One scheduled run, three hours before the weekly reset. Nothing runs in between, so the autopilot itself costs almost nothing. |
 | No polling | Usage is read once, at the start of that run. |
 | 85% included-usage cap | If included usage is already at or above 85%, the run stops. The task it picks must also be sized to finish below that ceiling. |
+| Overlapping runs | On systems with `flock` (util-linux), a second actual run from the same Night Shift directory exits without starting a task. Dry runs are still allowed. The lock is released automatically when the run ends. |
 | Included usage only | Never enables, buys, or draws on on-demand or extra usage. If a step would require it, the run stops. |
 | Local and reversible | Every deliverable is written to a new dated folder under `outputs/`. Nothing outside that folder or `BACKLOG.md` is modified. Delete the folder to undo a run. |
 | No external actions | Never sends email or messages, never posts, never pushes to a remote, never opens pull requests, never makes purchases. |

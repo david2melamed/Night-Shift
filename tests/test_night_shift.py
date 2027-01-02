@@ -189,5 +189,47 @@ class NightShiftTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
+    def test_concurrent_run_does_not_execute_the_same_task(self):
+        import time
+        self.write_backlog("- [ ] [P1] [small] First task\n- [ ] [P2] [small] Second task\n")
+        fake = self.root / "bin" / "claude"
+        fake.write_text(
+            "#!/usr/bin/env bash\n"
+            'if [ "$1" = "--help" ]; then exit 0; fi\n'
+            f'touch "{self.root}/started"\n'
+            "for _ in $(seq 1 100); do\n"
+            f'  [ -e "{self.root}/release" ] && break\n'
+            "  sleep 0.05\n"
+            "done\n"
+            "echo summary > SUMMARY.md\n"
+        )
+        proc = subprocess.Popen(
+            ["bash", str(self.root / "night-shift.sh")],
+            cwd=self.root, env=self.env,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        )
+        try:
+            for _ in range(100):
+                if (self.root / "started").exists():
+                    break
+                time.sleep(0.05)
+            self.assertTrue((self.root / "started").exists())
+            dry = self.run_script("--dry-run")
+            self.assertEqual(dry.returncode, 0, dry.stderr)
+            second = self.run_script()
+            self.assertEqual(second.returncode, 1, second.stdout + second.stderr)
+            self.assertIn("another Night Shift run is already active", second.stderr)
+            self.assertEqual(len([p for p in (self.root / "outputs").iterdir() if p.is_dir()]), 1)
+        finally:
+            (self.root / "release").touch()
+            out, err = proc.communicate(timeout=10)
+        self.assertEqual(proc.returncode, 0, out + err)
+        # The lock is released after a run, including the normal completion path.
+        fake = self.root / "bin" / "claude"
+        fake.write_text('#!/usr/bin/env bash\nif [ "$1" = "--help" ]; then exit 0; fi\necho summary > SUMMARY.md\n')
+        third = self.run_script()
+        self.assertEqual(third.returncode, 0, third.stderr)
+        self.assertIn("- [x] [P2] [small] Second task", self.backlog())
+
 if __name__ == "__main__":
     unittest.main()
