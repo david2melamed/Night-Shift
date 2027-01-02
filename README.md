@@ -105,8 +105,8 @@ Options and environment variables:
 | --- | --- | --- |
 | `--dry-run` | off | Print the selected task, output folder, and command without running anything or writing files. |
 | `--backlog FILE` | `BACKLOG.md` | Use a different backlog file. |
-| `--timeout DURATION` | `45m` | Wall-clock limit for the run (`timeout` syntax). |
-| `--max-turns N` | `40` | Turn budget. Passed to `claude --max-turns` when your CLI supports it; always stated in the prompt. |
+| `--timeout DURATION` | `45m` | Wall-clock limit for the run (`timeout` syntax). Must be a finite positive duration; zero is rejected because it disables the limit. |
+| `--max-turns N` | `40` | Positive whole-number turn budget. Passed to `claude --max-turns` when your CLI supports it; always stated in the prompt. |
 | `--model NAME` | CLI default | Model passed to `claude --model`. |
 | `--usage-pct N` | unset | Current included weekly usage, in percent. At or above the cap, the run is skipped. |
 | `NIGHT_SHIFT_USAGE_CMD` | unset | Command that prints only the current included usage as a percentage, such as `42`, `42.5`, or `42%`; used when `--usage-pct` is not given. If the command fails or prints anything else, Night Shift stops without running a task. |

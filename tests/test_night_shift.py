@@ -165,5 +165,29 @@ class NightShiftTest(unittest.TestCase):
         self.assertIn("done-unmarked", (self.root / "outputs" / "history.log").read_text())
         self.assertEqual(list(self.root.glob(".night-shift.*")), [])
 
+    def test_invalid_or_unlimited_budgets_are_rejected(self):
+        for timeout in ["0", "00", "0.0s", ".000m", "0e5", "0x0", "invalid", "-1", "inf", "1x", "", "1.2.3"]:
+            for mode in [(), ("--dry-run",)]:
+                with self.subTest(timeout=timeout, mode=mode):
+                    result = self.run_script(*mode, "--timeout", timeout)
+                    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                    self.assertIn("timeout", result.stderr)
+                    self.assertFalse((self.root / "outputs").exists())
+                    self.assertTrue(self.backlog().startswith("- [ ]"))
+        for turns in ["0", "000"]:
+            result = self.run_script("--max-turns", turns)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("greater than zero", result.stderr)
+            self.assertFalse((self.root / "outputs").exists())
+        result = self.run_script(env={"NIGHT_SHIFT_TIMEOUT": "0"})
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+
+    def test_positive_timeout_formats_remain_supported(self):
+        for timeout in ["30", "1.5m", ".5s", "2.h", "1d", "1e3", "1e-2", "0x10", "0xd"]:
+            with self.subTest(timeout=timeout):
+                result = self.run_script("--dry-run", "--timeout", timeout)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

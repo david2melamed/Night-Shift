@@ -52,6 +52,40 @@ case "$BACKLOG" in
   *) BACKLOG="$PWD/$BACKLOG" ;;
 esac
 [[ "$MAX_TURNS" =~ ^[0-9]+$ ]] || die "--max-turns must be a whole number"
+# This is a bounded runner: GNU timeout treats zero as unlimited.
+[[ "$MAX_TURNS" =~ [1-9] ]] || die "--max-turns must be greater than zero"
+
+# Validate finite, positive durations, including GNU timeout's scientific and
+# hexadecimal notation. Call with the numeric part, without a time unit.
+check_timeout_number() {
+  local number="$1" mantissa
+  local decimal='([0-9]+([.][0-9]*)?|[.][0-9]+)'
+  local hex='0[xX]([0-9a-fA-F]+([.][0-9a-fA-F]*)?|[.][0-9a-fA-F]+)([pP][+-]?[0-9]+)?'
+  if [[ "$number" =~ ^[[:space:]]*\+?${hex}$ ]]; then
+    mantissa="${number%%[pP]*}"
+    mantissa="${mantissa#*[xX]}"
+    if [[ "$mantissa" =~ [1-9a-fA-F] ]]; then TIMEOUT_VALID=positive; return 0; fi
+  elif [[ "$number" =~ ^[[:space:]]*\+?${decimal}([eE][+-]?[0-9]+)?$ ]]; then
+    mantissa="${number%%[eE]*}"
+    if [[ "$mantissa" =~ [1-9] ]]; then TIMEOUT_VALID=positive; return 0; fi
+  else
+    return 0
+  fi
+  TIMEOUT_VALID=zero
+}
+TIMEOUT_VALID=invalid
+check_timeout_number "$TIMEOUT"
+# A final 'd' may be either a hexadecimal digit or the unit for days.
+if [ "$TIMEOUT_VALID" = invalid ]; then
+  case "$TIMEOUT" in
+    *[smhd]) check_timeout_number "${TIMEOUT%?}" ;;
+  esac
+fi
+case "$TIMEOUT_VALID" in
+  positive) ;;
+  zero) die "timeout must be greater than zero; zero disables the time limit" ;;
+  *) die "invalid timeout: $TIMEOUT (use a positive duration such as 90s, 45m, or 1.5h)" ;;
+esac
 [[ "$CAP" =~ ^[0-9]+$ ]] || die "NIGHT_SHIFT_CAP must be a whole number"
 
 # --- Safety gate: included usage ------------------------------------------------
